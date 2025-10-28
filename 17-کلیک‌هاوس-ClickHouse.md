@@ -24,3 +24,37 @@ ClickHouse یک پایگاه‌دادهٔ ستونی بسیار سریع برا�
 
 نمونهٔ اجرایی را ببینید: `samples/clickhouse-demo`
 
+### از پایه تا پیشرفته
+
+1) الگوی جدول رویداد
+
+```sql
+CREATE TABLE events (
+  event_date Date DEFAULT today(),
+  user_id    UInt64,
+  event_name LowCardinality(String),
+  props      String
+) ENGINE = MergeTree
+PARTITION BY toYYYYMM(event_date)
+ORDER BY (event_date, user_id)
+TTL event_date + INTERVAL 90 DAY
+```
+
+2) درج Batch در Go
+
+```go
+batch, _ := conn.PrepareBatch(ctx, "INSERT INTO events (user_id, event_name, props)")
+for i:=0;i<1000;i++ { _ = batch.Append(uint64(i), "login", "{}") }
+_ = batch.Send()
+```
+
+3) کوئری‌نویسی کارا
+
+- فیلتر بر روی ستون‌های ORDER BY/Partition
+- استفاده از توابع `toYYYYMM`, `date_trunc`
+
+### پرسش‌های متداول (FAQ)
+
+- چه زمانی `ReplicatedMergeTree` لازم است؟ وقتی HA و replication بین نودها می‌خواهید.
+- چطور هزینهٔ ذخیره‌سازی را کاهش دهیم؟ TTL، نوع‌های LowCardinality و فشرده‌سازی پیش‌فرض.
+

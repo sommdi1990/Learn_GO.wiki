@@ -21,6 +21,77 @@
 - هدرهای امنیتی: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`
 - TLS اجباری در محیط‌های غیرمحلی
 
+#### تهدیدها و مقابله
+
+- Injection (SQL/JSON/Path): پاکسازی ورودی، پارامترایز، whitelist
+- DoS: محدودسازی نرخ، محدودیت سایز بدنه، timeoutها، صف‌بندی
+- Auth Bypass: اعتبارسنجی توکن، انقضا، revocation، scoped tokens
+- Data Exposure: حداقل‌سازی فیلدها، mask، ETag/Cache صحیح
+
+#### هدرها و CORS
+
+مثال هدرهای پیشنهادی:
+
+```http
+X-Content-Type-Options: nosniff
+X-Frame-Options: DENY
+Referrer-Policy: no-referrer
+Content-Security-Policy: default-src 'none'
+```
+
+پیکربندی CORS امن:
+
+```text
+Allow-Origin: https://example.com
+Allow-Methods: GET,POST,PUT,PATCH,DELETE
+Allow-Headers: Content-Type,Authorization,X-API-Key
+```
+
+#### احراز هویت: API Key و JWT
+
+- API Key: ساده، مناسب سرویس-به-سرویس، نگه‌داری امن کلید.
+- JWT: امضاشده، شامل claims (exp, sub, roles)، راستی‌آزمایی امضا و انقضا.
+
+نمونهٔ pseudo-code برای JWT:
+
+```go
+// token := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+// parse & validate signature, exp, audience, scope
+```
+
+#### Rate Limiting
+
+- سطوح: IP، کلید، مسیر
+- پیاده‌سازی: توکن‌باکت در حافظه، یا Redis برای مقیاس‌پذیری
+
+#### ETag و Cache
+
+- تولید ETag از نمای JSON/نسخهٔ رکورد
+- احترام به `If-None-Match` و بازگشت 304
+
+### مثال عملی (مبتنی بر نمونهٔ `api-secure`)
+
+```go
+// محدودیت سایز بدنه: حداکثر 1MB
+r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+
+// درخواست‌ها با request-id
+rid := r.Header.Get("X-Request-ID")
+if rid == "" { rid = generateID() }
+w.Header().Set("X-Request-ID", rid)
+
+// ETag روی GET
+etag := computeETag(objJSON)
+w.Header().Set("ETag", etag)
+if inm := r.Header.Get("If-None-Match"); inm == etag { w.WriteHeader(http.StatusNotModified); return }
+```
+
+### پرسش‌های متداول (FAQ)
+
+- آیا باید همواره TLS اجباری باشد؟ بله؛ حداقل در محیط‌های staging/production.
+- تفاوت 401 و 403 چیست؟ 401 بدون احراز هویت معتبر؛ 403 مجوز کافی وجود ندارد.
+- چگونه replay را کاهش دهیم؟ با Idempotency-Key برای عملیات حساس و تاریخ‌انقضا کوتاه توکن‌ها.
+
 #### اعتبارسنجی ورودی
 
 - استفاده از ساختار DTO جدا از مدل دیتابیس
