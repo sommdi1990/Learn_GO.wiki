@@ -1,0 +1,42 @@
+### Git Hooks در پروژه‌های Go
+
+Git hooks اسکریپت‌هایی هستند که قبل/بعد از عملیات گیت اجرا می‌شوند (مثل `pre-commit`, `pre-push`).
+هدف: جلوگیری از ورود کد غیراستاندارد با اجرای خودکار `lint` و `test`.
+
+#### روش راه‌اندازی پیشنهادی
+
+1) قرار دادن اسکریپت‌ها در پوشهٔ `.githooks/` داخل ریپو
+2) تنظیم مسیر hooks برای این ریپو:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+یا نصب خودکار از طریق Makefile:
+
+```Makefile
+.PHONY: install-hooks uninstall-hooks
+
+install-hooks:
+	git config core.hooksPath .githooks
+
+uninstall-hooks:
+	git config --unset core.hooksPath || true
+```
+
+#### نمونهٔ `pre-commit`
+
+اهداف:
+
+- جلوگیری از commit در صورت خطای Lint/Test
+- سریع، بی‌نیاز از ورودی کاربر
+
+نمونه را در `samples/git-hooks-demo/.githooks/pre-commit` ببینید.
+
+بهترین‌عمل‌ها:
+
+- خروج با کد 0/1 واضح
+- پیام خطای کاربرپسند
+- اجرای selectiv روی فایل‌های تغییرکرده (در صورت نیاز)
+
+
