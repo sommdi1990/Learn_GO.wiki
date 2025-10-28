@@ -24,7 +24,6 @@
 - [پیام‌صف: Kafka/Redpanda](./14-پیام-صف-کافکا-ردپاندا.md)
 
 ### شبکه و DNS
-
 - [DNS و CoreDNS](./13-DNS-CoreDNS.md)
 - [کار با dnsmessage](./21-dnsmessage-کار-با-بسته.md)
 

@@ -24,23 +24,20 @@
 ### از پایه تا پیشرفته
 
 1) پایه: Handler ساده
-
 ```go
-http.HandleFunc("/ping", func (w http.ResponseWriter, r *http.Request){
-w.Header().Set("Content-Type", "application/json")
-w.Write([]byte(`{"pong":true}`))
+http.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request){
+    w.Header().Set("Content-Type", "application/json")
+    w.Write([]byte(`{"pong":true}`))
 })
 ```
 
 2) DTO و اعتبارسنجی ورودی
-
 ```go
 type createItemDTO struct{ Name string `json:"name"` }
 // trim + چک طول/الگو + پیام خطای کاربرپسند
 ```
 
 3) صفحه‌بندی و فیلتر
-
 ```go
 pageStr := r.URL.Query().Get("page")
 sizeStr := r.URL.Query().Get("size")
@@ -48,37 +45,31 @@ sizeStr := r.URL.Query().Get("size")
 ```
 
 4) مدیریت خطا و پاسخ یکنواخت
-
 ```go
 type apiError struct{ Code, Message string }
 type apiResp struct{ Data any `json:"data,omitempty"`; Error *apiError `json:"error,omitempty"` }
 ```
 
 5) نسخه‌بندی (Versioning)
-
 - مسیر: `/v1/...`
 - هدر: `Accept: application/vnd.example.v1+json`
 
 6) Idempotency
-
 - برای POSTهای حساس (پرداخت/ایجاد تکرارناپذیر): هدر `Idempotency-Key`
 
 7) ETag و کش پاسخ
-
 - محاسبهٔ ETag برای منابع GET و پاسخ 304 در صورت تطابق `If-None-Match`
 
 ### نمونه کد یکپارچه (استخراج‌شده از نمونهٔ `api-secure`)
-
 ```go
 // GET /items/{id}: با ETag
 func handleItemByID(w http.ResponseWriter, r *http.Request) {
-// محاسبه ETag بر اساس نمای JSON شیء
-// مقایسه با If-None-Match و بازگشت 304
+    // محاسبه ETag بر اساس نمای JSON شیء
+    // مقایسه با If-None-Match و بازگشت 304
 }
 ```
 
 ### پرسش‌های متداول (FAQ)
-
 - چگونه سایز بدنهٔ درخواست را محدود کنیم؟
     - با `http.MaxBytesReader(w, r.Body, N)` یا ریَپر روی `r.Body`.
 - چگونه CORS امن فعال کنیم؟
