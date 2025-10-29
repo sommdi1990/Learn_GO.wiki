@@ -1,56 +1,64 @@
-### ClickHouse در سرویس‌های Go
+### ClickHouse برای آنالیتیکس و رویدادها (طراحی، Insert انبوه، کوئری کارا)
 
-ClickHouse یک پایگاه‌دادهٔ ستونی بسیار سریع برای آنالیتیکس و رویدادهاست. در برخی پروژه‌ها (مثل `en-manager`/
-`en-webhook`) به‌عنوان انبار لاگ/ایونت استفاده می‌شود.
+این فصل ClickHouse را از مفاهیم تا پیاده‌سازی در Go پوشش می‌دهد.
 
-#### مفاهیم کلیدی
+## چرا ClickHouse؟
 
-- موتورهای جدول: `MergeTree` برای نوشتن/خواندن متعادل، `ReplicatedMergeTree` برای HA
-- پارتیشن‌بندی و ایندکس اولیه (primary key) برای اسکن کارا
-- TTL برای پاک‌سازی خودکار داده‌های قدیمی
-- Batch Insert برای کارایی بالاتر
+- دیتابیس ستونی با فشرده‌سازی بالا و کوئری‌های تحلیلی بسیار سریع روی داده‌های زیاد.
 
-#### نکات طراحی اسکیمای ایونت
+## مفاهیم کلیدی
 
-- کلیدهای جست‌وجوی پرتکرار را در primary key/ordering key بگنجانید (مثلاً `(event_date, user_id)`)
-- ستون‌های با کاردینالیتی بالا را با دقت انتخاب کنید
-- از نوع‌های کم‌حجم (مثل `UInt32`, `LowCardinality(String)`) بهره ببرید
+- Engine: `MergeTree` (تکی)، `ReplicatedMergeTree` (HA)
+- Partition: جداکردن داده بر اساس زمان/کلید برای مدیریت و کوئری سریع‌تر
+- ORDER BY: ترتیب فیزیکی برای اسکن کاراتر
+- TTL: پاک‌سازی خودکار دادهٔ قدیمی
 
-#### اتصال از Go
+## طراحی اسکیمای ایونت
 
-- کلاینت‌های معروف: `github.com/ClickHouse/clickhouse-go/v2`
-- از context با timeout استفاده کنید
-- برای درج‌های پرتعداد از batch استفاده کنید
+- پارتیشن بر اساس ماه/روز (`toYYYYMM(event_time)`)؛ ORDER BY شامل زمان و کلید جست‌وجو (`(event_time, user_id)`).
+- نوع‌های کم‌حجم: `LowCardinality(String)` برای رشته‌های تکراری.
 
-نمونهٔ اجرایی را ببینید: `samples/clickhouse-demo`
+نمونه جدول:
 
-### از پایه تا پیشرفته
-
-1) الگوی جدول رویداد
 ```sql
 CREATE TABLE events (
-  event_date Date DEFAULT today(),
-  user_id    UInt64,
-  event_name LowCardinality(String),
-  props      String
+  event_time  DateTime DEFAULT now(),
+  user_id     UInt64,
+  event_name  LowCardinality(String),
+  props       JSON
 ) ENGINE = MergeTree
-PARTITION BY toYYYYMM(event_date)
-ORDER BY (event_date, user_id)
-TTL event_date + INTERVAL 90 DAY
+PARTITION BY toYYYYMM(event_time)
+ORDER BY (event_time, user_id)
+TTL event_time + INTERVAL 90 DAY
 ```
 
-2) درج Batch در Go
+## اتصال Go و درج Batch
+
 ```go
-batch, _ := conn.PrepareBatch(ctx, "INSERT INTO events (user_id, event_name, props)")
-for i:=0;i<1000;i++ { _ = batch.Append(uint64(i), "login", "{}") }
+conn, _ := clickhouse.Open(&clickhouse.Options{ Addr: []string{"127.0.0.1:9000"} })
+batch, _ := conn.PrepareBatch(ctx, "INSERT INTO events (event_time, user_id, event_name, props)")
+for i := 0; i < 1000; i++ { _ = batch.Append(time.Now(), uint64(i), "login", `{"k":"v"}`) }
 _ = batch.Send()
 ```
 
-3) کوئری‌نویسی کارا
-- فیلتر بر روی ستون‌های ORDER BY/Partition
-- استفاده از توابع `toYYYYMM`, `date_trunc`
+## کوئری‌نویسی کارا
 
-### پرسش‌های متداول (FAQ)
-- چه زمانی `ReplicatedMergeTree` لازم است؟ وقتی HA و replication بین نودها می‌خواهید.
-- چطور هزینهٔ ذخیره‌سازی را کاهش دهیم؟ TTL، نوع‌های LowCardinality و فشرده‌سازی پیش‌فرض.
+- فیلتر روی Partition/ORDER BY؛ از توابع تاریخ مثل `date_trunc` استفاده کنید.
+
+## مانیتورینگ و نگه‌داری
+
+- متریک‌های Disk/CPU/Query time، تنظیم TTL، تنظیمات Merge/Background.
+
+## امنیت
+
+- کاربران/نقش‌ها، TLS، محدودیت شبکه، و جداسازی منابع.
+
+## نمونه
+
+- `samples/clickhouse-demo`
+
+## پرسش‌های متداول (FAQ)
+
+- ReplicatedMergeTree کی لازم است؟ برای HA و مقیاس افقی.
+- کاهش هزینه؟ TTL، LowCardinality، فشرده‌سازی پیش‌فرض و نگه‌داری فقط دادهٔ لازم.
 

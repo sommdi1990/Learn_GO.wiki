@@ -21,6 +21,13 @@
 - هدرهای امنیتی: `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`
 - TLS اجباری در محیط‌های غیرمحلی
 
+افزوده‌های مهم:
+
+- CSRF برای درخواست‌های stateful (کوکی): SameSite=Lax/Strict، CSRF token.
+- SSRF: whitelist مقصدها، عدم فوروارد هدرهای ورود.
+- Mass Assignment: DTOهای حداقلی و bind امن.
+- Logging امن: عدم لاگ رازها/PII؛ استفاده از `request_id`.
+
 #### تهدیدها و مقابله
 - Injection (SQL/JSON/Path): پاکسازی ورودی، پارامترایز، whitelist
 - DoS: محدودسازی نرخ، محدودیت سایز بدنه، timeoutها، صف‌بندی
@@ -45,6 +52,8 @@ Allow-Headers: Content-Type,Authorization,X-API-Key
 #### احراز هویت: API Key و JWT
 - API Key: ساده، مناسب سرویس-به-سرویس، نگه‌داری امن کلید.
 - JWT: امضاشده، شامل claims (exp, sub, roles)، راستی‌آزمایی امضا و انقضا.
+- RS256 (کلید نامتقارن) برای سرویس‌های توزیع‌شده؛ چرخش کلید با JWKS.
+- OAuth2/OIDC برای لاگین کاربر و اتصال با IdP.
 
 نمونهٔ pseudo-code برای JWT:
 ```go
@@ -84,6 +93,12 @@ tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
 _, err := jwt.Parse(tok, func(t *jwt.Token) (any, error) { return []byte(os.Getenv("JWT_SECRET")), nil })
 
 // متریک‌های Prometheus در /metrics و شمارش درخواست‌ها با labelهای path/method/status
+
+// هدرهای امنیتی پایه
+w.Header().Set("X-Content-Type-Options", "nosniff")
+w.Header().Set("X-Frame-Options", "DENY")
+w.Header().Set("Referrer-Policy", "no-referrer")
+w.Header().Set("Content-Security-Policy", "default-src 'none'")
 ```
 
 ### پرسش‌های متداول (FAQ)

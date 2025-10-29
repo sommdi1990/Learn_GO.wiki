@@ -1,79 +1,116 @@
 ### HTTP، API و الگوی cmd/internal
 
-الگوی معمول:
+این فصل از Handler ساده تا API تولیدی با امنیت، لاگ، متریک و نسخه‌بندی را پوشش می‌دهد.
 
-- ورودی `cmd/api/main.go` برای بوت‌استرپ و wiring
-- پکیج `internal/api` شامل روتینگ، هندلرها، DTO و middleware
-- استخراج مشترکات به `go-utils/controller`
+## ساختار لایهٔ وب
 
-نکات عملی:
+- `cmd/api/main.go`: بوت‌استرپ، سیم‌کشی وابستگی‌ها، راه‌اندازی سرور، سیگنال‌ها.
+- `internal/api`: روتینگ، هندلرها، DTO، middleware، پاسخ یکنواخت.
 
-- استفاده از `context.Context` در کل مسیر درخواست
-- `validator` برای ورودی‌ها و `pagination` آماده در `go-utils`
-- middleware برای لاگ، ریکاوری، متریک و auth
+روترها: `net/http` کافی است؛ برای مسیرهای پیچیده از `chi` یا `gorilla/mux` استفاده کنید.
 
-#### CRUD الگوهای عملی
+## پیکربندی سرور و زمان‌بندی‌ها
 
-- GET `/items` و GET `/items/{id}`: فیلتر/صفحه‌بندی، 404 در صورت نبود.
-- POST `/items`: اعتبارسنجی DTO ورودی، 201 + `Location`.
-- PUT/PATCH `/items/{id}`: idempotent (PUT) یا partial update (PATCH).
-- DELETE `/items/{id}`: 204 در موفقیت، 404 در صورت نبود.
-
-نمونهٔ اجرایی امنیت و CRUD: [طراحی API و امنیت](./19-طراحی-API-و-امنیت.md)
-
-### از پایه تا پیشرفته
-
-1) پایه: Handler ساده
 ```go
-http.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request){
-    w.Header().Set("Content-Type", "application/json")
-    w.Write([]byte(`{"pong":true}`))
-})
-```
-
-2) DTO و اعتبارسنجی ورودی
-```go
-type createItemDTO struct{ Name string `json:"name"` }
-// trim + چک طول/الگو + پیام خطای کاربرپسند
-```
-
-3) صفحه‌بندی و فیلتر
-```go
-pageStr := r.URL.Query().Get("page")
-sizeStr := r.URL.Query().Get("size")
-// پیش‌فرض امن: page=1 size=20 و سقف size=100
-```
-
-4) مدیریت خطا و پاسخ یکنواخت
-```go
-type apiError struct{ Code, Message string }
-type apiResp struct{ Data any `json:"data,omitempty"`; Error *apiError `json:"error,omitempty"` }
-```
-
-5) نسخه‌بندی (Versioning)
-- مسیر: `/v1/...`
-- هدر: `Accept: application/vnd.example.v1+json`
-
-6) Idempotency
-- برای POSTهای حساس (پرداخت/ایجاد تکرارناپذیر): هدر `Idempotency-Key`
-
-7) ETag و کش پاسخ
-- محاسبهٔ ETag برای منابع GET و پاسخ 304 در صورت تطابق `If-None-Match`
-
-### نمونه کد یکپارچه (استخراج‌شده از نمونهٔ `api-secure`)
-```go
-// GET /items/{id}: با ETag
-func handleItemByID(w http.ResponseWriter, r *http.Request) {
-    // محاسبه ETag بر اساس نمای JSON شیء
-    // مقایسه با If-None-Match و بازگشت 304
+srv := &http.Server{
+  Addr:              cfg.HTTPAddr,
+  Handler:           router,
+  ReadHeaderTimeout: 5 * time.Second,
+  ReadTimeout:       10 * time.Second,
+  WriteTimeout:      10 * time.Second,
+  IdleTimeout:       60 * time.Second,
 }
 ```
 
-### پرسش‌های متداول (FAQ)
-- چگونه سایز بدنهٔ درخواست را محدود کنیم؟
-    - با `http.MaxBytesReader(w, r.Body, N)` یا ریَپر روی `r.Body`.
-- چگونه CORS امن فعال کنیم؟
-    - Originهای مجاز، متدها و هدرها را محدود کنید، Preflight را پاسخ دهید.
-- چه زمانی PUT و چه زمانی PATCH؟
-    - PUT جایگزینی کامل منبع؛ PATCH به‌روزرسانی جزئی.
+خاتمهٔ ایمن: با `context.WithTimeout` و `srv.Shutdown`.
+
+## Handler پایه
+
+```go
+http.HandleFunc("/ping", func(w http.ResponseWriter, r *http.Request){
+  w.Header().Set("Content-Type", "application/json; charset=utf-8")
+  _, _ = w.Write([]byte(`{"pong":true}`))
+})
+```
+
+## قرارداد پاسخ یکنواخت
+
+```go
+type APIError struct{ Code, Message string }
+type APIResp struct{
+  Data  any      `json:"data,omitempty"`
+  Error *APIError `json:"error,omitempty"`
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+  w.Header().Set("Content-Type", "application/json; charset=utf-8")
+  w.WriteHeader(status)
+  json.NewEncoder(w).Encode(v)
+}
+```
+
+## اعتبارسنجی ورودی و DTO
+
+```go
+type CreateItemDTO struct{ Name string `json:"name"` }
+// trim، طول، الگو و پیام خطای کاربرپسند
+```
+
+## صفحه‌بندی و فیلتر
+
+```go
+page, size := 1, 20
+if p := r.URL.Query().Get("page"); p != "" { page = clampAtoi(p, 1, 1_000_000) }
+if s := r.URL.Query().Get("size"); s != "" { size = clampAtoi(s, 1, 100) }
+```
+
+## Middleware های ضروری
+
+- لاگینگ درخواست، ریکاوری پانیک، CORS امن، محدودیت اندازهٔ بدنه، Rate Limit، متریک Prometheus، Auth.
+
+## کش و ETag
+
+- برای GET منابع، `ETag` بسازید و در صورت تطابق `If-None-Match`، `304 Not Modified` برگردانید.
+
+## Idempotency
+
+- برای عملیات حساس POST از `Idempotency-Key` استفاده کنید و نتیجه را cache کنید.
+
+## Security پایه
+
+- `Content-Type` دقیق، محدودیت اندازهٔ بدنه، CORS با allowlist، هدرهای امنیتی (CSP, HSTS, X-Content-Type-Options).
+- TLS اجباری در تولید؛ پشت Ingress/Proxy.
+
+## نسخه‌بندی API
+
+- مسیر (`/v1/...`) یا هدر (`Accept: application/vnd.example.v1+json`).
+
+## تولید مستندات (OpenAPI/Swagger)
+
+- از کامنت‌ها/Annotationها برای تولید خودکار Swagger استفاده کنید؛ فایل JSON را سرو کنید.
+
+## متریک و مانیتورینگ
+
+- زمان پاسخ، تعداد درخواست‌ها، کدهای وضعیت، خطاها، و گِیج‌های مربوط به منابع را ثبت کنید.
+
+## نمونهٔ CRUD قراردادها
+
+- GET `/items` و GET `/items/{id}`: 200 یا 404.
+- POST `/items`: 201 + هدر `Location`.
+- PUT/PATCH `/items/{id}`: PUT idempotent؛ PATCH برای partial update.
+- DELETE `/items/{id}`: 204 در موفقیت.
+
+نمونهٔ مباحث امنیتی: [طراحی API و امنیت](./19-طراحی-API-و-امنیت.md)
+
+## نکات پیشرفته
+
+- Streaming و فایل‌های حجیم: `io.Copy` و `http.Flusher`.
+- وب‌سوکت/Server-Sent Events برای رویدادهای زنده.
+- gRPC برای ارتباط سرویس‌به‌سرویس با قرارداد قوی.
+
+## پرسش‌های متداول (FAQ)
+
+- محدودسازی اندازهٔ بدنه؟ `http.MaxBytesReader(w, r.Body, N)`.
+- CORS امن؟ فقط Origin/Method/Header های مجاز؛ پاسخ Preflight.
+- انتخاب PUT یا PATCH؟ PUT جایگزینی کامل؛ PATCH به‌روزرسانی جزئی.
 

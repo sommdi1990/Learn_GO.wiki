@@ -31,12 +31,31 @@ uninstall-hooks:
 - جلوگیری از commit در صورت خطای Lint/Test
 - سریع، بی‌نیاز از ورودی کاربر
 
-نمونه را در `samples/git-hooks-demo/.githooks/pre-commit` ببینید.
+نمونه را در `samples/git-hooks-demo/.githooks/pre-commit` ببینید. محتوای پیشنهادی:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[pre-commit] running lint & unit-tests"
+golangci-lint run ./...
+go test ./...
+```
 
 بهترین‌عمل‌ها:
 
 - خروج با کد 0/1 واضح
 - پیام خطای کاربرپسند
 - اجرای selectiv روی فایل‌های تغییرکرده (در صورت نیاز)
+
+#### نمونهٔ `pre-push`
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+echo "[pre-push] running race tests & coverage"
+go test -race -cover ./...
+```
 
 

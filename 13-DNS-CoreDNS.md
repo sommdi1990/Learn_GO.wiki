@@ -1,14 +1,96 @@
-### DNS و CoreDNS
+### DNS و CoreDNS (راه‌اندازی، Template، استقرار Docker/K8s)
 
-پروژهٔ `dmarcz` برای پاسخ‌های پویا از CoreDNS استفاده می‌کند.
+این فصل اصول DNS و تنظیم CoreDNS برای پاسخ‌های پویا را توضیح می‌دهد.
 
-نکات:
+## مفاهیم کوتاه DNS
 
-- استفاده از پلاگین `template` برای تولید پاسخ‌ها بر اساس ENV/فایل
-- مدیریت `Corefile` و استقرار در کنار سرویس SMTP
+- رکوردها: A/AAAA, CNAME, MX, TXT, SRV, NS
+- ناحیه (Zone): بخشی از فضای نام دامنه که توسط یک سرور مدیریت می‌شود.
 
-#### dnsmessage (سطح پایین)
+## CoreDNS چیست؟
 
-برای ساخت/تحلیل پیام DNS در سطح باینری از بستهٔ `dnsmessage` استفاده کنید.
-مستندات: [راهنمای dnsmessage](./21-dnsmessage-کار-با-بسته.md)
+- سرور DNS افزونه‌پذیر؛ با پلاگین‌ها (file, forward, template, log, health, metrics, cache).
+
+## Corefile پایه
+
+```text
+. {
+  log
+  errors
+  health
+  prometheus :9153
+  cache 30
+  forward . 8.8.8.8 1.1.1.1
+}
+```
+
+## پاسخ پویا با پلاگین template
+
+```text
+example.com {
+  log
+  template IN A api.example.com {
+    answer "api.example.com 30 IN A 10.0.0.10"
+  }
+}
+```
+
+یا بر اساس ENV/فایل تولید Corefile در استقرار.
+
+## اجرای محلی با Docker Compose
+
+```yaml
+services:
+  coredns:
+    image: coredns/coredns:1.11.1
+    command: ["-conf", "/Corefile"]
+    volumes:
+      - ./Corefile:/Corefile:ro
+    ports: ["1053:53/udp", "1053:53/tcp"]
+```
+
+Resolver سیستم را برای استفاده از پورت 1053 تنظیم کنید (یا ابزار dig با `@127.0.0.1 -p 1053`).
+
+## استقرار در Kubernetes
+
+- معمولاً CoreDNS به‌صورت افزونهٔ خوشه نصب است؛ برای زون‌های سفارشی از ConfigMap CoreDNS استفاده کنید.
+
+نمونهٔ ConfigMap:
+
+```yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: coredns
+  namespace: kube-system
+data:
+  Corefile: |
+    .:53 {
+      log
+      errors
+      health
+      ready
+      kubernetes cluster.local in-addr.arpa ip6.arpa {
+        pods insecure
+        fallthrough in-addr.arpa ip6.arpa
+        ttl 30
+      }
+      prometheus :9153
+      forward . /etc/resolv.conf
+      cache 30
+      loop
+      reload
+    }
+```
+
+## ابزارهای سطح پایین
+
+- برای کار سطح پایین با پیام DNS: [dnsmessage](./21-dnsmessage-کار-با-بسته.md)
+- برای پیاده‌سازی کلاینت/سرور سفارشی: [miekg/dns](./22-miekgdns-کار-با-بسته.md)
+
+## پرسش‌های متداول (FAQ)
+
+- چرا CoreDNS؟ افزونه‌پذیری، عملکرد بالا، و پشتیبانی کامل از Kubernetes.
+- تفاوت با BIND؟ CoreDNS مدرن‌تر، کانفیگ ساده‌تر، و مناسب میکروسرویس‌ها.
+- چگونه template پویا کنیم؟ از ENV یا فایل خارجی برای تولید Corefile استفاده کنید.
 

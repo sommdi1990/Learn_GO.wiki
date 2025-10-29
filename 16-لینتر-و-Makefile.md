@@ -15,6 +15,7 @@ go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
 ```yaml
 run:
   timeout: 3m
+  tests: true
 linters:
   enable:
     - govet
@@ -24,10 +25,17 @@ linters:
     - deadcode
     - misspell
     - errcheck
+     - nolintlint
+     - gofmt
+     - goimports
 issues:
   exclude-use-default: false
   max-same-issues: 0
   max-issues-per-linter: 0
+  exclude-rules:
+    - path: _test\.go
+      linters:
+        - errcheck
 ```
 
 #### Makefile پیشنهادی
@@ -41,13 +49,26 @@ lint:
 	golangci-lint run ./...
 
 test:
-	go test ./...
+	go test -race -cover ./...
 
 fmt:
 	go fmt ./...
+	goimports -w .
 
 tidy:
 	go mod tidy
+
+build:
+	GOFLAGS="-trimpath" go build ./...
+
+docker-build:
+	docker build -t myapp:dev .
+
+compose-up:
+	docker compose up -d
+
+compose-down:
+	docker compose down -v
 ```
 
 نکات عملی:
@@ -55,6 +76,8 @@ tidy:
 - Lint را در CI اجرا کنید و قبل از commit با hook بررسی کنید.
 - از `--fix` برای برخی لینترها استفاده کنید: `golangci-lint run --fix`.
 - زمان اجرا را با محدودکردن مسیرها کاهش دهید (مثلاً `./internal/...`).
+- کش golangci-lint را در CI فعال کنید تا سرعت بالا رود.
+- از اهداف `compose-*` برای آماده‌سازی وابستگی‌ها (DB/Redis) در تست‌های یکپارچه استفاده کنید.
 
 نمونهٔ اجرایی را در `samples/lint-demo` ببینید.
 
